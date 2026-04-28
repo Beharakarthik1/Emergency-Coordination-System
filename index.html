@@ -1,0 +1,515 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>CRISIS-LINK | Emergency Coordination</title>
+    
+    <!-- Fonts -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        emergency: { 50: '#fef2f2', 100: '#fee2e2', 500: '#ef4444', 600: '#dc2626', 700: '#b91c1c', 900: '#7f1d1d' },
+                        safe: { 500: '#22c55e', 600: '#16a34a', 700: '#15803d' }
+                    },
+                    animation: { 'pulse-slow': 'pulse 3s cubic-bezier(0.4, 0, 0.6, 1) infinite' }
+                }
+            }
+        }
+    </script>
+
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <style>
+        body { background-color: #f1f5f9; -webkit-tap-highlight-color: transparent; height: 100vh; overflow: hidden; display: flex; flex-direction: column; }
+        .sos-container { position: relative; width: 180px; height: 180px; margin: 0 auto; }
+        .sos-ring { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: 50%; border: 8px solid #fee2e2; pointer-events: none; z-index: 1; }
+        .sos-progress { position: absolute; top: 0; left: 0; width: 100%; height: 100%; border-radius: 50%; pointer-events: none; z-index: 5; opacity: 0; transition: opacity 0.2s; }
+        .chat-scroll::-webkit-scrollbar { width: 4px; }
+        .chat-scroll::-webkit-scrollbar-thumb { background-color: #cbd5e1; border-radius: 20px; }
+        .pb-safe { padding-bottom: env(safe-area-inset-bottom); }
+        #map { width: 100%; height: 100%; background: #e2e8f0; }
+        .page-view { display: none; height: 100%; overflow-y: auto; -webkit-overflow-scrolling: touch; }
+        .page-view.active { display: block; }
+        input:focus { border-color: #3b82f6; outline: none; }
+        select:focus { border-color: #3b82f6; outline: none; }
+    </style>
+</head>
+<body class="text-slate-800">
+
+    <!-- Header -->
+    <header class="bg-emergency-700 text-white sticky top-0 z-50 shadow-md flex-shrink-0">
+        <div class="max-w-md mx-auto w-full px-4 py-3 flex justify-between items-center">
+            <div class="flex items-center gap-2">
+                <i data-lucide="shield-alert" class="w-6 h-6"></i>
+                <h1 class="text-lg font-extrabold tracking-tight">CRISIS-LINK</h1>
+            </div>
+            <div id="liveIndicator" class="flex items-center gap-2 bg-emergency-900/50 px-3 py-1.5 rounded-full text-xs font-semibold backdrop-blur-sm">
+                <span class="relative flex h-2.5 w-2.5">
+                  <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-safe-500 opacity-75"></span>
+                  <span class="relative inline-flex rounded-full h-2.5 w-2.5 bg-safe-500"></span>
+                </span>
+                LIVE
+            </div>
+        </div>
+    </header>
+
+    <main class="flex-1 max-w-md w-full mx-auto relative overflow-hidden">
+        
+        <!-- HOME/ALERTS PAGE -->
+        <div id="view-alerts" class="page-view active p-4 space-y-6 pb-24">
+            <section class="text-center py-4">
+                <div class="sos-container">
+                    <div class="sos-ring"></div>
+                    <div id="sosProgress" class="sos-progress"></div>
+                    <button id="sosBtn" class="absolute inset-2 bg-emergency-600 rounded-full flex flex-col items-center justify-center text-white shadow-xl active:bg-emergency-700 transition-transform active:scale-95 z-10 touch-none">
+                        <i data-lucide="radio-tower" class="w-10 h-10 mb-1 animate-pulse-slow"></i>
+                        <span class="font-black text-3xl tracking-wider">SOS</span>
+                        <span class="text-[9px] font-bold uppercase opacity-80 mt-1">Hold 2s</span>
+                    </button>
+                </div>
+                <p class="text-[11px] text-slate-400 font-bold uppercase mt-4 tracking-widest">Emergency Broadcast System</p>
+            </section>
+
+            <section class="bg-white rounded-3xl p-5 border shadow-sm">
+                <h2 class="text-xs font-bold mb-4 text-center text-slate-500 uppercase tracking-tight">Current Condition</h2>
+                <div class="grid grid-cols-2 gap-3">
+                    <button onclick="updateStatus('safe')" class="flex flex-col items-center p-4 bg-slate-50 border-2 border-transparent rounded-2xl active:bg-green-50 active:border-green-200 transition-all">
+                        <i data-lucide="check-circle" class="w-8 h-8 text-green-600 mb-1"></i>
+                        <span class="text-xs font-bold text-slate-700">I'M SAFE</span>
+                    </button>
+                    <button onclick="updateStatus('help')" class="flex flex-col items-center p-4 bg-slate-50 border-2 border-transparent rounded-2xl active:bg-red-50 active:border-red-200 transition-all">
+                        <i data-lucide="alert-triangle" class="w-8 h-8 text-red-600 mb-1"></i>
+                        <span class="text-xs font-bold text-slate-700">NEED HELP</span>
+                    </button>
+                </div>
+                <div id="statusMessage" class="mt-4 hidden p-3 rounded-xl text-center text-xs font-bold animate-pulse"></div>
+            </section>
+
+            <section class="bg-white rounded-3xl border shadow-sm overflow-hidden flex flex-col h-72">
+                <div class="p-3 bg-slate-50 border-b flex justify-between items-center">
+                    <span class="text-[11px] font-bold text-slate-600 flex items-center gap-1">
+                        <i data-lucide="message-square" class="w-3 h-3"></i> AREA LOGS
+                    </span>
+                    <span class="text-[10px] text-slate-400 font-mono">ID: HYD-77B</span>
+                </div>
+                <div id="chatFeed" class="flex-1 p-4 overflow-y-auto space-y-3 chat-scroll bg-slate-50/30">
+                    <div class="bg-blue-50 p-3 rounded-2xl rounded-tl-none border border-blue-100 text-xs text-blue-800">
+                        <b>System:</b> Connected to Emergency Mesh Network. GPS broadcast active.
+                    </div>
+                </div>
+                <div class="p-2 bg-white border-t flex gap-2">
+                    <input id="chatInput" placeholder="Report incident..." class="flex-1 bg-slate-100 px-4 py-2 rounded-xl text-xs outline-none focus:ring-2 focus:ring-blue-500/20">
+                    <button id="sendBtn" class="bg-blue-600 text-white p-2 rounded-xl active:scale-95 transition-transform">
+                        <i data-lucide="send" class="w-4 h-4"></i>
+                    </button>
+                </div>
+            </section>
+        </div>
+
+        <!-- MAP PAGE -->
+        <div id="view-map" class="page-view relative">
+            <div id="map"></div>
+            <div id="mapLoader" class="absolute inset-0 flex flex-col items-center justify-center bg-slate-100 z-10">
+                <i data-lucide="loader" class="w-8 h-8 animate-spin text-slate-400 mb-2"></i>
+                <p class="text-xs text-slate-500 font-bold uppercase tracking-widest">Loading Live Map...</p>
+            </div>
+            <div class="absolute top-4 left-4 right-4 flex justify-between pointer-events-none">
+                <div class="bg-white/90 backdrop-blur px-3 py-2 rounded-xl shadow-lg border text-[10px] font-bold pointer-events-auto flex items-center gap-2">
+                    <div class="w-2 h-2 rounded-full bg-green-500 animate-pulse"></div>
+                    GPS: <span id="coordDisplay" class="font-mono text-slate-600 font-normal">Detecting...</span>
+                </div>
+                <button id="recenterBtn" class="bg-white/90 backdrop-blur p-2.5 rounded-xl shadow-lg border pointer-events-auto active:scale-90 transition-transform">
+                    <i data-lucide="crosshair" class="w-5 h-5 text-blue-600"></i>
+                </button>
+            </div>
+        </div>
+
+        <!-- GUIDES PAGE -->
+        <div id="view-guides" class="page-view p-6 space-y-6 pb-24">
+            <h2 class="text-2xl font-black text-slate-900 tracking-tight">Emergency Protocol</h2>
+            <div class="grid gap-4">
+                <div class="bg-white p-5 rounded-2xl border shadow-sm flex items-center gap-4 active:bg-slate-50 transition-colors cursor-pointer">
+                    <div class="bg-orange-100 text-orange-600 p-3.5 rounded-xl"><i data-lucide="flame" class="w-7 h-7"></i></div>
+                    <div>
+                        <h3 class="font-bold text-sm">Fire Response</h3>
+                        <p class="text-[11px] text-slate-500 font-medium">Standard evacuation procedures</p>
+                    </div>
+                </div>
+                <div class="bg-white p-5 rounded-2xl border shadow-sm flex items-center gap-4 active:bg-slate-50 transition-colors cursor-pointer">
+                    <div class="bg-blue-100 text-blue-600 p-3.5 rounded-xl"><i data-lucide="heart-pulse" class="w-7 h-7"></i></div>
+                    <div>
+                        <h3 class="font-bold text-sm">First Aid Basics</h3>
+                        <p class="text-[11px] text-slate-500 font-medium">Immediate trauma care guide</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- PROFILE PAGE -->
+        <div id="view-profile" class="page-view p-6 space-y-6 pb-24">
+            <div class="flex items-center gap-5 bg-white p-6 rounded-3xl border shadow-sm">
+                <div class="w-20 h-20 bg-slate-100 rounded-full border-4 border-slate-50 flex items-center justify-center shadow-inner overflow-hidden">
+                    <i id="profileIcon" data-lucide="user" class="w-10 h-10 text-slate-400"></i>
+                </div>
+                <div>
+                    <h2 id="displayName" class="text-xl font-extrabold text-slate-900">Guest User</h2>
+                    <div id="displayBadge" class="mt-1 px-2 py-0.5 bg-slate-100 text-slate-500 text-[10px] font-bold rounded uppercase inline-block">Not Signed In</div>
+                </div>
+            </div>
+            
+            <div class="space-y-3">
+                <h3 class="text-xs font-bold text-slate-400 uppercase tracking-widest pl-1">Personal SOS Data</h3>
+                <div class="bg-white rounded-2xl border overflow-hidden">
+                    <div class="p-4 border-b flex justify-between items-center">
+                        <span class="text-xs font-semibold text-slate-500">Blood Type</span>
+                        <span id="dataBlood" class="text-xs font-bold text-slate-400">—</span>
+                    </div>
+                    <div class="p-4 border-b flex justify-between items-center">
+                        <span class="text-xs font-semibold text-slate-500">Room No</span>
+                        <span id="dataRoom" class="text-xs font-bold text-slate-400">—</span>
+                    </div>
+                    <div class="p-4 border-b flex justify-between items-center">
+                        <span class="text-xs font-semibold text-slate-500">Primary Contact</span>
+                        <span id="dataContact" class="text-xs font-bold text-slate-400">—</span>
+                    </div>
+                    <div class="p-4 bg-slate-50/50 text-center">
+                        <button onclick="switchView('login')" id="authActionBtn" class="text-[11px] font-bold text-blue-600 hover:text-blue-800 transition-colors uppercase tracking-widest">
+                            Sign In / Update Profile
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- LOGIN / REGISTRATION PAGE -->
+        <div id="view-login" class="page-view p-6 space-y-6 pb-24">
+            <div class="text-center space-y-2 py-4">
+                <div class="w-16 h-16 bg-blue-100 text-blue-600 rounded-3xl flex items-center justify-center mx-auto mb-2">
+                    <i data-lucide="fingerprint" class="w-8 h-8"></i>
+                </div>
+                <h2 class="text-2xl font-black text-slate-900 tracking-tight">Identity Registry</h2>
+                <p class="text-xs text-slate-500 font-medium px-4">Provide details for emergency responders to identify you accurately during a crisis.</p>
+            </div>
+
+            <form id="loginForm" class="space-y-4">
+                <div class="space-y-1.5">
+                    <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest pl-1">Full Name</label>
+                    <input type="text" id="inputName" required placeholder="John Doe" class="w-full bg-white border border-slate-200 px-4 py-3.5 rounded-2xl text-sm font-medium">
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="space-y-1.5">
+                        <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest pl-1">Room No</label>
+                        <input type="text" id="inputRoom" required placeholder="409" class="w-full bg-white border border-slate-200 px-4 py-3.5 rounded-2xl text-sm font-medium">
+                    </div>
+                    <div class="space-y-1.5">
+                        <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest pl-1">Blood Group</label>
+                        <select id="inputBlood" class="w-full bg-white border border-slate-200 px-4 py-3.5 rounded-2xl text-sm font-medium appearance-none">
+                            <option value="Unknown">Select</option>
+                            <option value="A+">A+</option>
+                            <option value="A-">A-</option>
+                            <option value="B+">B+</option>
+                            <option value="B-">B-</option>
+                            <option value="O+">O+</option>
+                            <option value="O-">O-</option>
+                            <option value="AB+">AB+</option>
+                            <option value="AB-">AB-</option>
+                        </select>
+                    </div>
+                </div>
+                <div class="space-y-1.5">
+                    <label class="text-[10px] font-bold text-slate-400 uppercase tracking-widest pl-1">Contact Number</label>
+                    <input type="tel" id="inputContact" required placeholder="9876543210" class="w-full bg-white border border-slate-200 px-4 py-3.5 rounded-2xl text-sm font-medium">
+                </div>
+                
+                <div class="pt-4 flex gap-3">
+                    <button type="button" onclick="switchView('profile')" class="flex-1 bg-slate-100 text-slate-600 py-4 rounded-2xl font-bold text-sm active:scale-95 transition-transform">Cancel</button>
+                    <button type="submit" class="flex-[2] bg-blue-600 text-white py-4 rounded-2xl font-bold text-sm shadow-lg shadow-blue-200 active:scale-95 transition-transform">Save Identity</button>
+                </div>
+            </form>
+        </div>
+    </main>
+
+    <!-- Bottom Navigation -->
+    <nav class="fixed bottom-0 left-0 right-0 bg-white/95 backdrop-blur-md border-t shadow-[0_-4px_20px_rgba(0,0,0,0.05)] z-[60] pb-safe">
+        <div class="max-w-md mx-auto flex justify-around p-2">
+            <button onclick="switchView('alerts')" class="nav-btn flex flex-col items-center p-2 text-emergency-600 transition-colors" data-view="alerts">
+                <i data-lucide="bell" class="w-6 h-6"></i>
+                <span class="text-[10px] font-bold mt-1 uppercase">Alerts</span>
+            </button>
+            <button onclick="switchView('map')" class="nav-btn flex flex-col items-center p-2 text-slate-400 transition-colors" data-view="map">
+                <i data-lucide="map" class="w-6 h-6"></i>
+                <span class="text-[10px] font-bold mt-1 uppercase">Map</span>
+            </button>
+            <button onclick="switchView('guides')" class="nav-btn flex flex-col items-center p-2 text-slate-400 transition-colors" data-view="guides">
+                <i data-lucide="book-open" class="w-6 h-6"></i>
+                <span class="text-[10px] font-bold mt-1 uppercase">Guides</span>
+            </button>
+            <button onclick="switchView('profile')" class="nav-btn flex flex-col items-center p-2 text-slate-400 transition-colors" data-view="profile">
+                <i data-lucide="user" class="w-6 h-6"></i>
+                <span class="text-[10px] font-bold mt-1 uppercase">Profile</span>
+            </button>
+        </div>
+    </nav>
+
+    <!-- SOS Confirmation Modal -->
+    <div id="modalOverlay" class="fixed inset-0 bg-slate-900/60 backdrop-blur-sm z-[100] hidden flex flex-col items-center justify-center p-4 opacity-0 transition-opacity duration-300">
+        <div id="modalContainer" class="bg-white rounded-[32px] w-full max-w-sm overflow-hidden shadow-2xl transform scale-95 transition-transform duration-300">
+            <div class="bg-emergency-600 p-8 text-center text-white">
+                <div class="w-20 h-20 bg-white/20 rounded-full flex items-center justify-center mx-auto mb-4 border-2 border-white/30 backdrop-blur-md">
+                    <i data-lucide="satellite-dish" class="w-10 h-10 animate-pulse"></i>
+                </div>
+                <h3 class="text-2xl font-black tracking-tight">SOS SENT</h3>
+                <p id="sosUserRef" class="text-emergency-100 text-[10px] font-bold mt-1 opacity-80 uppercase">RESIDENT #9218 DISPATCHED</p>
+            </div>
+            <div class="p-8 text-center bg-white">
+                <p class="text-sm font-medium text-slate-600 mb-6">Your precise location and identity have been broadcast to the nearest responders.</p>
+                <div class="bg-slate-50 border border-slate-100 p-4 rounded-2xl mb-8">
+                    <p class="text-[10px] text-slate-400 font-bold uppercase tracking-widest mb-2">Current GPS Fix</p>
+                    <div id="modalCoords" class="text-xs font-mono font-bold text-slate-800 break-all">Detecting...</div>
+                </div>
+                <button onclick="closeModal()" class="w-full bg-slate-900 text-white py-4 rounded-2xl font-black tracking-wide active:scale-[0.98] transition-transform">Acknowledge</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Google Maps API -->
+    <script src="https://maps.googleapis.com/maps/api/js?key=&callback=initMap" async defer></script>
+
+    <script>
+        // Initialize Icons
+        lucide.createIcons();
+
+        let map, marker, watchId;
+        let userLocation = { lat: 17.385, lng: 78.486 }; 
+        const views = ['alerts', 'map', 'guides', 'profile', 'login'];
+
+        // App State
+        let currentUser = {
+            name: '',
+            room: '',
+            blood: '',
+            contact: '',
+            isLoggedIn: false
+        };
+
+        // --- NAVIGATION LOGIC ---
+        function switchView(targetId) {
+            views.forEach(v => {
+                const page = document.getElementById(`view-${v}`);
+                const btn = document.querySelector(`[data-view="${v}"]`);
+                
+                if (v === targetId) {
+                    page.classList.add('active');
+                    if(btn) {
+                        btn.classList.add('text-emergency-600');
+                        btn.classList.remove('text-slate-400');
+                    }
+                } else {
+                    page.classList.remove('active');
+                    if(btn) {
+                        btn.classList.remove('text-emergency-600');
+                        btn.classList.add('text-slate-400');
+                    }
+                }
+            });
+
+            if (targetId === 'map' && map) {
+                google.maps.event.trigger(map, 'resize');
+                if (marker) map.panTo(marker.getPosition());
+            }
+        }
+
+        // --- LOGIN LOGIC ---
+        document.getElementById('loginForm').onsubmit = (e) => {
+            e.preventDefault();
+            
+            currentUser = {
+                name: document.getElementById('inputName').value,
+                room: document.getElementById('inputRoom').value,
+                blood: document.getElementById('inputBlood').value,
+                contact: document.getElementById('inputContact').value,
+                isLoggedIn: true
+            };
+
+            updateUIFromUser();
+            addLog(`Identity updated: ${currentUser.name} (Room ${currentUser.room})`, 'safe');
+            switchView('profile');
+        };
+
+        function updateUIFromUser() {
+            if (!currentUser.isLoggedIn) return;
+
+            // Profile Page
+            document.getElementById('displayName').innerText = currentUser.name;
+            document.getElementById('displayBadge').innerText = `Citizen Responder | RM ${currentUser.room}`;
+            document.getElementById('displayBadge').className = "mt-1 px-2 py-0.5 bg-blue-100 text-blue-700 text-[10px] font-bold rounded uppercase inline-block";
+            
+            document.getElementById('dataBlood').innerText = currentUser.blood;
+            document.getElementById('dataBlood').className = "text-xs font-bold text-red-600";
+            
+            document.getElementById('dataRoom').innerText = currentUser.room;
+            document.getElementById('dataRoom').className = "text-xs font-bold text-slate-800";
+            
+            document.getElementById('dataContact').innerText = currentUser.contact;
+            document.getElementById('dataContact').className = "text-xs font-bold text-blue-600";
+
+            document.getElementById('authActionBtn').innerText = "Update Identity Information";
+            
+            // Modal
+            document.getElementById('sosUserRef').innerText = `${currentUser.name} | RM ${currentUser.room}`;
+        }
+
+        // --- MAP & GPS LOGIC ---
+        function initMap() {
+            const loader = document.getElementById('mapLoader');
+            if (loader) loader.style.display = 'none';
+
+            try {
+                const mapEl = document.getElementById("map");
+                if (!mapEl) return;
+
+                map = new google.maps.Map(mapEl, {
+                    center: userLocation,
+                    zoom: 16,
+                    disableDefaultUI: true,
+                    zoomControl: false,
+                    gestureHandling: 'greedy',
+                    styles: [{ "featureType": "poi", "stylers": [{ "visibility": "off" }] }]
+                });
+
+                marker = new google.maps.Marker({
+                    position: userLocation,
+                    map: map,
+                    icon: {
+                        path: google.maps.SymbolPath.CIRCLE,
+                        scale: 10,
+                        fillColor: "#2563eb",
+                        fillOpacity: 1,
+                        strokeWeight: 4,
+                        strokeColor: "#ffffff"
+                    }
+                });
+
+                startTracking();
+            } catch (e) {
+                document.getElementById('map').innerHTML = `
+                    <div class="h-full flex flex-col items-center justify-center p-8 text-center text-slate-400 bg-slate-100">
+                        <i data-lucide="map-pin-off" class="w-12 h-12 mb-4 opacity-20"></i>
+                        <p class="text-sm font-bold">Map Service Unavailable</p>
+                    </div>`;
+                lucide.createIcons();
+            }
+        }
+
+        function startTracking() {
+            if (!navigator.geolocation) return;
+            navigator.geolocation.watchPosition((pos) => {
+                const lat = pos.coords.latitude;
+                const lng = pos.coords.longitude;
+                userLocation = { lat, lng };
+                if (marker) marker.setPosition(userLocation);
+                document.getElementById('coordDisplay').innerText = `${lat.toFixed(5)}, ${lng.toFixed(5)}`;
+                document.getElementById('modalCoords').innerText = `LAT: ${lat.toFixed(6)}\nLNG: ${lng.toFixed(6)}`;
+            });
+        }
+
+        document.getElementById('recenterBtn').onclick = () => {
+            if (marker && map) {
+                map.setZoom(17);
+                map.panTo(marker.getPosition());
+            }
+        };
+
+        // --- SOS LOGIC ---
+        const sosBtn = document.getElementById('sosBtn');
+        const sosProgress = document.getElementById('sosProgress');
+        let holdStart, progressAnim;
+        const requiredTime = 2000;
+
+        function startPress(e) {
+            holdStart = Date.now();
+            sosProgress.style.opacity = '1';
+            if (navigator.vibrate) navigator.vibrate(50);
+            updateSOSProgress();
+        }
+
+        function updateSOSProgress() {
+            const elapsed = Date.now() - holdStart;
+            const pct = Math.min(elapsed / requiredTime, 1);
+            sosProgress.style.background = `conic-gradient(#dc2626 ${pct * 360}deg, transparent 0deg)`;
+            if (pct >= 1) triggerSOS();
+            else progressAnim = requestAnimationFrame(updateSOSProgress);
+        }
+
+        function endPress() {
+            cancelAnimationFrame(progressAnim);
+            sosProgress.style.opacity = '0';
+            sosProgress.style.background = 'transparent';
+        }
+
+        function triggerSOS() {
+            endPress();
+            if (navigator.vibrate) navigator.vibrate([100, 50, 100, 50, 400]);
+            const overlay = document.getElementById('modalOverlay');
+            overlay.classList.remove('hidden');
+            setTimeout(() => overlay.classList.add('opacity-100'), 10);
+            addLog(`🚨 EMERGENCY SOS BROADCAST SENT`, 'emergency');
+        }
+
+        function closeModal() {
+            const overlay = document.getElementById('modalOverlay');
+            overlay.classList.remove('opacity-100');
+            setTimeout(() => overlay.classList.add('hidden'), 300);
+        }
+
+        sosBtn.addEventListener('mousedown', startPress);
+        sosBtn.addEventListener('touchstart', startPress, { passive: true });
+        window.addEventListener('mouseup', endPress);
+        window.addEventListener('touchend', endPress);
+
+        // --- FEED & STATUS ---
+        function updateStatus(type) {
+            const msg = document.getElementById('statusMessage');
+            const isSafe = type === 'safe';
+            msg.className = `mt-4 p-3 rounded-xl text-center text-xs font-bold block ${isSafe ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`;
+            msg.innerText = `STATUS: ${isSafe ? 'MARKED SAFE' : 'NEED ASSISTANCE'} @ ${new Date().toLocaleTimeString()}`;
+            addLog(`Status: ${type.toUpperCase()}`, isSafe ? 'safe' : 'alert');
+        }
+
+        function addLog(text, type) {
+            const feed = document.getElementById('chatFeed');
+            const log = document.createElement('div');
+            log.className = type === 'emergency' ? "bg-red-50 p-3 rounded-2xl border border-red-100 text-[11px] text-red-700 font-bold animate-pulse" : "bg-white p-2.5 rounded-xl border border-slate-100 text-[11px] text-slate-600";
+            log.innerHTML = `<span class="text-[9px] opacity-50 block mb-1">${new Date().toLocaleTimeString()}</span> ${text}`;
+            feed.appendChild(log);
+            feed.scrollTop = feed.scrollHeight;
+        }
+
+        document.getElementById('sendBtn').onclick = sendMessage;
+        document.getElementById('chatInput').onkeydown = (e) => e.key === 'Enter' && sendMessage();
+
+        function sendMessage() {
+            const input = document.getElementById('chatInput');
+            const val = input.value.trim();
+            if (!val) return;
+            const div = document.createElement('div');
+            div.className = 'flex flex-col items-end';
+            div.innerHTML = `<div class="bg-blue-600 text-white p-2.5 px-4 rounded-2xl rounded-tr-none text-[11px] font-medium shadow-sm">${val}</div>`;
+            document.getElementById('chatFeed').appendChild(div);
+            input.value = '';
+            document.getElementById('chatFeed').scrollTop = document.getElementById('chatFeed').scrollHeight;
+        }
+    </script>
+</body>
+</html>
